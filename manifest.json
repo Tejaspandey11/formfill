@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Formfill",
+  "version": "0.1.0",
+  "description": "Fills repetitive forms from your saved details. Understands that '12th %', 'senior secondary score' and 'XII marks' are the same field.",
+  "action": {
+    "default_title": "Formfill",
+    "default_popup": "popup.html"
+  },
+  "permissions": ["storage", "activeTab", "scripting"]
+}
