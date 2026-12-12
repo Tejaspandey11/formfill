@@ -15,7 +15,7 @@
 
   function collect(root, out) {
     out = out || [];
-    root.querySelectorAll(CONTROLS).forEach((e) => out.push(e));
+    root.querySelectorAll(CONTROLS + ',[role="radio"],[role="listbox"]').forEach((e) => out.push(e));
     root.querySelectorAll('*').forEach((e) => { if (e.shadowRoot) collect(e.shadowRoot, out); });
     return out;
   }
@@ -35,11 +35,9 @@
     if (lb) lb.split(/\s+/).forEach((id) => { const n = el.getRootNode().getElementById && el.getRootNode().getElementById(id); if (n) push(textOf(n)); });
     push(el.getAttribute('aria-label'));
     push(el.getAttribute('placeholder'));
-    if (!out.length) {
-      const item = el.closest('[role="listitem"]'); // Google Forms
-      const h = item && item.querySelector('[role="heading"]');
-      if (h) push(textOf(h));
-    }
+    const item = el.closest('[role="listitem"]'); // Google Forms
+    const h = item && item.querySelector('[role="heading"]');
+    if (h) push(textOf(h));
     push(el.getAttribute('title'));
     return out;
   }
@@ -161,6 +159,14 @@
 
   // ------------------------------------------------------------ radios
   function radioLabel(r) {
+    if (r.getAttribute('role') === 'radio') {
+      const labelledBy = r.getAttribute('aria-labelledby');
+      const root = r.getRootNode();
+      const labels = labelledBy && root.getElementById
+        ? labelledBy.split(/\s+/).map((id) => root.getElementById(id)).filter(Boolean).map(textOf)
+        : [];
+      return r.getAttribute('aria-label') || labels.join(' ') || r.getAttribute('data-value') || textOf(r);
+    }
     const l = (r.labels && r.labels[0]) || r.closest('label');
     if (l) return textOf(l);
     const sib = r.nextSibling && (r.nextSibling.textContent || '').trim();
@@ -175,6 +181,12 @@
       const al = rg.getAttribute('aria-label');
       if (lg && textOf(lg)) return textOf(lg);
       if (al) return al;
+      const labelledBy = rg.getAttribute('aria-labelledby');
+      const root = rg.getRootNode();
+      if (labelledBy && root.getElementById) {
+        const label = labelledBy.split(/\s+/).map((id) => root.getElementById(id)).filter(Boolean).map(textOf).join(' ');
+        if (label.trim()) return label;
+      }
     }
     let c = first.parentElement;
     while (c && group.some((r) => !c.contains(r))) c = c.parentElement;
@@ -201,6 +213,14 @@
     return { values: v, fields };
   }
 
+  function optionLabel(option) {
+    return textOf(option) || option.getAttribute('aria-label') || option.getAttribute('data-value') || '';
+  }
+
+  function selectedListboxOption(listbox) {
+    return listbox.querySelector('[role="option"][aria-selected="true"]');
+  }
+
   window.__ffRun = function (profile, custom, opts) {
     opts = opts || {};
     const { values, fields } = buildValues(profile, custom);
@@ -208,13 +228,21 @@
     const res = { filled: [], unmatched: [], missing: [], alreadyFilled: 0, scanned: 0 };
 
     const all = collect(document);
-    const radios = {};
+    const radios = new Map();
 
     for (const el of all) {
       if (el.disabled || el.readOnly) continue;
-      if (el.tagName === 'INPUT' && el.type === 'radio') {
-        const k = (el.form ? [].indexOf.call(document.forms, el.form) : 'x') + '|' + el.name;
-        (radios[k] = radios[k] || []).push(el);
+      if (el.getAttribute('aria-disabled') === 'true') continue;
+      if ((el.tagName === 'INPUT' && el.type === 'radio') || el.getAttribute('role') === 'radio') {
+        if (!isVisible(el, opts)) continue;
+        const key = el.getAttribute('role') === 'radio'
+          ? (el.closest('[role="radiogroup"]') || el.parentElement || el)
+          : el.name
+            ? (String(el.form ? [].indexOf.call(document.forms, el.form) : 'x') + '|' + el.name)
+            : (el.closest('fieldset') || el.parentElement || el);
+        const group = radios.get(key) || [];
+        group.push(el);
+        radios.set(key, group);
         continue;
       }
       if (el.tagName === 'INPUT' && SKIP_TYPES.has(el.type)) continue;
@@ -225,7 +253,12 @@
       const display = short(labels[0] || el.getAttribute('name') || el.id || el.type, 44);
 
       const isSelect = el.tagName === 'SELECT';
-      const hasValue = isSelect ? (el.selectedIndex > 0 && el.value !== '') : el.value.trim() !== '';
+      const isListbox = el.getAttribute('role') === 'listbox';
+      const hasValue = isSelect
+        ? (el.selectedIndex > 0 && el.value !== '')
+        : isListbox
+          ? !!(selectedListboxOption(el) && selectedListboxOption(el).getAttribute('data-value'))
+          : typeof el.value === 'string' && el.value.trim() !== '';
       if (hasValue && !opts.overwrite) { res.alreadyFilled++; continue; }
 
       const m = matchElement(el, index, labels);
@@ -233,12 +266,21 @@
       const raw = values[m.field.key];
       if (!raw) { res.missing.push({ label: display, field: m.field.label }); continue; }
 
-      if (isSelect) {
-        const opts2 = [...el.options];
-        let i = M.bestOption(raw, opts2.map((o) => o.text));
-        if (i < 0) i = M.bestOption(raw, opts2.map((o) => o.value));
+      if (isSelect || isListbox) {
+        const opts2 = isSelect ? [...el.options] : [];
+        const customOptions = isListbox ? [...el.querySelectorAll('[role="option"]')] : [];
+        const choices = isSelect ? opts2.map((o) => o.text) : customOptions.map(optionLabel);
+        let i = M.bestOption(raw, choices);
+        if (i < 0) i = M.bestOption(raw, isSelect ? opts2.map((o) => o.value) : customOptions.map((o) => o.getAttribute('data-value') || ''));
         if (i < 0) { res.unmatched.push(display + ' (no option for "' + short(raw, 16) + '")'); continue; }
-        setValue(el, opts2[i].value);
+        if (isSelect) {
+          setValue(el, opts2[i].value);
+        } else {
+          el.click();
+          const option = el.querySelectorAll('[role="option"]')[i];
+          if (!option) { res.unmatched.push(display + ' (option unavailable)'); continue; }
+          option.click();
+        }
       } else {
         setValue(el, formatValue(m.field.key, raw, el));
       }
@@ -247,9 +289,8 @@
     }
 
     // radio groups (gender, category, ...)
-    for (const group of Object.values(radios)) {
-      if (!group.every((r) => isVisible(r, opts) || true)) continue;
-      if (group.some((r) => r.checked) && !opts.overwrite) { res.alreadyFilled++; continue; }
+    for (const group of radios.values()) {
+      if (group.some((r) => r.checked || r.getAttribute('aria-checked') === 'true') && !opts.overwrite) { res.alreadyFilled++; continue; }
       res.scanned++;
       const q = radioQuestion(group);
       const display = short(q || group[0].name || 'choice', 44);

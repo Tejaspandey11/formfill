@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Formfill details</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body class="settings">
+  <header>
+    <h1>Your saved details</h1>
+    <span id="saved" class="saved" aria-live="polite"></span>
+  </header>
+
+  <p class="hint">Saved only in this browser. Nothing leaves your device.</p>
+  <div id="groups"></div>
+
+  <details class="group">
+    <summary>Extra fields</summary>
+    <p class="hint">One per line: wording the form might use, then <code>=</code>, then your value.<br>
+      Example: <code>aadhaar, uid = 1234 5678 9012</code></p>
+    <textarea id="custom" rows="4" spellcheck="false"></textarea>
+  </details>
+
+  <label class="opt"><input type="checkbox" id="overwrite"> Replace values already typed in</label>
+
+  <script src="matcher.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

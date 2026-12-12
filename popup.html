@@ -8,29 +8,11 @@
 <body>
   <header>
     <h1>Formfill</h1>
-    <span id="saved" class="saved" aria-live="polite"></span>
   </header>
 
-  <section class="run">
-    <button id="fill" class="primary">Fill this page</button>
-    <label class="opt"><input type="checkbox" id="overwrite"> Replace values already typed in</label>
-  </section>
-
-  <section id="ledger" class="ledger" hidden aria-live="polite"></section>
-
-  <section class="profile">
-    <h2>Your details</h2>
-    <div id="groups"></div>
-
-    <details class="group">
-      <summary>Extra fields</summary>
-      <p class="hint">One per line: wording the form might use, then <code>=</code>, then your value.<br>
-        Example: <code>aadhaar, uid = 1234 5678 9012</code></p>
-      <textarea id="custom" rows="4" spellcheck="false"></textarea>
-    </details>
-  </section>
-
-  <footer>Saved only in this browser. Nothing leaves your device.</footer>
+  <button id="fill" class="primary">Fill this page</button>
+  <p id="status" role="status" aria-live="polite">Ready to fill</p>
+  <button id="settings" class="text-button">Edit saved details</button>
 
   <script src="matcher.js"></script>
   <script src="popup.js"></script>
